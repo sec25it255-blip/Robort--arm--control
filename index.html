@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Articulated Robot Arm</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0;
+      padding: 20px;
+    }
+    canvas {
+      background-color: #1e1e1e;
+      border: 2px solid #333;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+    .controls {
+      margin-top: 20px;
+      background-color: #1e1e1e;
+      padding: 15px 25px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      display: grid;
+      grid-template-columns: 120px 200px 50px;
+      gap: 12px;
+      align-items: center;
+    }
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+    }
+    .val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #4dabf7;
+    }
+    button {
+      grid-column: span 3;
+      padding: 8px;
+      background-color: #2b8a3e;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+    button:hover {
+      background-color: #37b24d;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="armCanvas" width="600" height="450"></canvas>
+
+  <div class="controls">
+    <label for="shoulder">Shoulder</label>
+    <input type="range" id="shoulder" min="-150" max="-30" value="-90">
+    <span class="val" id="shoulderVal">-90°</span>
+
+    <label for="elbow">Elbow</label>
+    <input type="range" id="elbow" min="-135" max="135" value="45">
+    <span class="val" id="elbowVal">45°</span>
+
+    <label for="wrist">Wrist</label>
+    <input type="range" id="wrist" min="-90" max="90" value="30">
+    <span class="val" id="wristVal">30°</span>
+
+    <label for="claw">Claw Grip</label>
+    <input type="range" id="claw" min="5" max="35" value="20">
+    <span class="val" id="clawVal">20°</span>
+
+    <button id="demoBtn">Toggle Auto Demo</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('armCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI Elements
+    const sliders = {
+      shoulder: document.getElementById('shoulder'),
+      elbow: document.getElementById('elbow'),
+      wrist: document.getElementById('wrist'),
+      claw: document.getElementById('claw')
+    };
+
+    const displays = {
+      shoulder: document.getElementById('shoulderVal'),
+      elbow: document.getElementById('elbowVal'),
+      wrist: document.getElementById('wristVal'),
+      claw: document.getElementById('clawVal')
+    };
+
+    // Arm dimensions
+    const base = { x: canvas.width / 2, y: canvas.height - 40 };
+    const lengths = { upper: 130, forearm: 100, hand: 35, finger: 30 };
+
+    let autoDemo = false;
+    let time = 0;
+
+    function degToRad(deg) {
+      return deg * (Math.PI / 180);
+    }
+
+    function drawSegment(length, width, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(0, -width / 2, length, width, width / 2);
+      ctx.fill();
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function drawJoint(radius) {
+      ctx.fillStyle = '#adb5bd';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#212529';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#495057';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Update demo animation if active
+      if (autoDemo) {
+        time += 0.03;
+        sliders.shoulder.value = Math.round(-90 + Math.sin(time) * 40);
+        sliders.elbow.value = Math.round(45 + Math.cos(time * 1.3) * 50);
+        sliders.wrist.value = Math.round(Math.sin(time * 2) * 45);
+        sliders.claw.value = Math.round(20 + Math.sin(time * 3) * 15);
+      }
+
+      // Read angles & update text
+      const sAngle = parseFloat(sliders.shoulder.value);
+      const eAngle = parseFloat(sliders.elbow.value);
+      const wAngle = parseFloat(sliders.wrist.value);
+      const cAngle = parseFloat(sliders.claw.value);
+
+      displays.shoulder.textContent = `${sAngle}°`;
+      displays.elbow.textContent = `${eAngle}°`;
+      displays.wrist.textContent = `${wAngle}°`;
+      displays.claw.textContent = `${cAngle}°`;
+
+      // Draw Floor
+      ctx.fillStyle = '#2b2b2b';
+      ctx.fillRect(0, base.y + 20, canvas.width, 20);
+
+      // Draw Base Pedestal
+      ctx.fillStyle = '#495057';
+      ctx.beginPath();
+      ctx.roundRect(base.x - 45, base.y - 10, 90, 30, 6);
+      ctx.fill();
+
+      // Hierarchical Kinematics using Canvas Transforms
+      ctx.save();
+      
+      // 1. Move to Shoulder Joint
+      ctx.translate(base.x, base.y - 10);
+      ctx.rotate(degToRad(sAngle));
+      drawSegment(lengths.upper, 22, '#f59f00');
+      drawJoint(14);
+
+      // 2. Move to Elbow Joint
+      ctx.translate(lengths.upper, 0);
+      ctx.rotate(degToRad(eAngle));
+      drawSegment(lengths.forearm, 18, '#fcc419');
+      drawJoint(11);
+
+      // 3. Move to Wrist Joint
+      ctx.translate(lengths.forearm, 0);
+      ctx.rotate(degToRad(wAngle));
+      drawSegment(lengths.hand, 14, '#868e96');
+      drawJoint(8);
+
+      // 4. Move to Claw Base
+      ctx.translate(lengths.hand, 0);
+
+      // Top Finger
+      ctx.save();
+      ctx.rotate(degToRad(-cAngle));
+      drawSegment(lengths.finger, 6, '#dee2e6');
+      ctx.translate(lengths.finger, 0);
+      ctx.rotate(degToRad(cAngle * 1.5));
+      drawSegment(lengths.finger * 0.7, 5, '#dee2e6');
+      ctx.restore();
+
+      // Bottom Finger
+      ctx.save();
+      ctx.rotate(degToRad(cAngle));
+      drawSegment(lengths.finger, 6, '#dee2e6');
+      ctx.translate(lengths.finger, 0);
+      ctx.rotate(degToRad(-cAngle * 1.5));
+      drawSegment(lengths.finger * 0.7, 5, '#dee2e6');
+      ctx.restore();
+
+      drawJoint(6);
+      ctx.restore();
+
+      requestAnimationFrame(render);
+    }
+
+    // Event Listeners
+    Object.values(sliders).forEach(slider => {
+      slider.addEventListener('input', () => {
+        autoDemo = false; // Stop auto demo if user drags slider
+      });
+    });
+
+    document.getElementById('demoBtn').addEventListener('click', () => {
+      autoDemo = !autoDemo;
+    });
+
+    // Start loop
+    render();
+  </script>
+</body>
+</html>
